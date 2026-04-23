@@ -138,4 +138,87 @@ const deleteUser = async (req, res) => {
   }
 };
 
-module.exports = { getStats, getUsers, updateUser, deleteUser };
+const getFormations = async (req, res) => {
+  try {
+    const { search, page = 1, limit = 10 } = req.query;
+    const filter = {};
+    if (search) filter.titre = { $regex: search, $options: "i" };
+
+    const total = await Formation.countDocuments(filter);
+    const formations = await Formation.find(filter)
+      .populate("formateur", "nom")
+      .sort({ createdAt: -1 })
+      .skip((page - 1) * limit)
+      .limit(Number(limit));
+
+    const formationsWithCount = await Promise.all(
+      formations.map(async (f) => {
+        const count = await Inscription.countDocuments({ formation: f._id });
+        return { ...f.toObject(), inscritsCount: count };
+      }),
+    );
+
+    res.json({
+      formations: formationsWithCount,
+      total,
+      pages: Math.ceil(total / limit),
+    });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+};
+
+const updateFormation = async (req, res) => {
+  try {
+    const formation = await Formation.findByIdAndUpdate(
+      req.params.id,
+      req.body,
+      { new: true },
+    );
+    res.json(formation);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+};
+
+const deleteFormation = async (req, res) => {
+  try {
+    await Formation.findByIdAndDelete(req.params.id);
+    res.json({ message: "Formation supprimée" });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+};
+
+const getFormationById = async (req, res) => {
+  try {
+    const formation = await Formation.findById(req.params.id)
+      .populate("formateur", "nom email specialite")
+      .populate("contenus");
+
+    if (!formation)
+      return res.status(404).json({ message: "Formation non trouvée" });
+
+    const inscritsCount = await Inscription.countDocuments({
+      formation: formation._id,
+    });
+    const inscrits = await Inscription.find({ formation: formation._id })
+      .populate("etudiant", "nom email createdAt")
+      .select("etudiant paiement createdAt");
+
+    res.json({ ...formation.toObject(), inscritsCount, inscrits });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+};
+
+module.exports = {
+  getStats,
+  getUsers,
+  updateUser,
+  deleteUser,
+  getFormations,
+  updateFormation,
+  deleteFormation,
+  getFormationById,
+};

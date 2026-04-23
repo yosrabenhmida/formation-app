@@ -35,16 +35,29 @@ const COLORS = ["#1a1a2e", "#0f7b6c", "#e8b86d", "#e05c5c", "#7c3aed"];
 
 export default function AdminDashboard() {
   const { user } = useAuth();
+
+  // Stats
   const [stats, setStats] = useState(null);
-  const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState("overview");
+
+  // Users
+  const [users, setUsers] = useState([]);
   const [userSearch, setUserSearch] = useState("");
   const [userRole, setUserRole] = useState("");
   const [userPage, setUserPage] = useState(1);
   const [totalUsers, setTotalUsers] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
 
+  // Formations
+  const [formations, setFormations] = useState([]);
+  const [formationSearch, setFormationSearch] = useState("");
+  const [formationPage, setFormationPage] = useState(1);
+  const [totalFormations2, setTotalFormations2] = useState(0);
+  const [totalFormationPages, setTotalFormationPages] = useState(1);
+  const [selectedFormation, setSelectedFormation] = useState(null);
+
+  // ─── Effects ───────────────────────────────────────────────
   useEffect(() => {
     API.get("/admin/stats")
       .then((r) => {
@@ -58,6 +71,11 @@ export default function AdminDashboard() {
     if (activeTab === "utilisateurs") fetchUsers();
   }, [activeTab, userSearch, userRole, userPage]);
 
+  useEffect(() => {
+    if (activeTab === "formations") fetchFormations();
+  }, [activeTab, formationSearch, formationPage]);
+
+  // ─── Users ─────────────────────────────────────────────────
   const fetchUsers = async () => {
     const params = new URLSearchParams({ page: userPage, limit: 10 });
     if (userSearch) params.set("search", userSearch);
@@ -74,11 +92,40 @@ export default function AdminDashboard() {
     fetchUsers();
   };
 
-  const handleToggleActive = async (user) => {
-    await API.put(`/admin/users/${user._id}`, { isActive: !user.isActive });
+  const handleToggleActive = async (u) => {
+    await API.put(`/admin/users/${u._id}`, { isActive: !u.isActive });
     fetchUsers();
   };
 
+  // ─── Formations ────────────────────────────────────────────
+  const fetchFormations = async () => {
+    const params = new URLSearchParams({ page: formationPage, limit: 10 });
+    if (formationSearch) params.set("search", formationSearch);
+    const { data } = await API.get(`/admin/formations?${params}`);
+    setFormations(data.formations);
+    setTotalFormations2(data.total);
+    setTotalFormationPages(data.pages);
+  };
+
+  const handleDeleteFormation = async (id) => {
+    if (!window.confirm("Supprimer cette formation ?")) return;
+    await API.delete(`/admin/formations/${id}`);
+    fetchFormations();
+  };
+
+  const handleTogglePublish = async (formation) => {
+    await API.put(`/admin/formations/${formation._id}`, {
+      isPublished: !formation.isPublished,
+    });
+    fetchFormations();
+  };
+
+  const handleViewFormation = async (id) => {
+    const { data } = await API.get(`/admin/formations/${id}`);
+    setSelectedFormation(data);
+  };
+
+  // ─── Chart data ────────────────────────────────────────────
   const chartData =
     stats?.inscriptionsParMois?.map((item) => ({
       name: MONTHS[item._id.month - 1],
@@ -87,10 +134,7 @@ export default function AdminDashboard() {
     })) || [];
 
   const pieData =
-    stats?.usersParRole?.map((r) => ({
-      name: r._id,
-      value: r.count,
-    })) || [];
+    stats?.usersParRole?.map((r) => ({ name: r._id, value: r.count })) || [];
 
   if (loading)
     return (
@@ -101,6 +145,7 @@ export default function AdminDashboard() {
 
   return (
     <div className="dashboard-layout">
+      {/* ── Sidebar ── */}
       <aside className="sidebar">
         <div
           style={{
@@ -141,6 +186,7 @@ export default function AdminDashboard() {
         ))}
       </aside>
 
+      {/* ── Main content ── */}
       <main className="dashboard-content">
         <div style={{ marginBottom: 36 }}>
           <h2>Administration</h2>
@@ -149,7 +195,7 @@ export default function AdminDashboard() {
           </p>
         </div>
 
-        {/* Overview */}
+        {/* ══ OVERVIEW ══ */}
         {activeTab === "overview" && stats && (
           <>
             <div className="grid-4" style={{ marginBottom: 36 }}>
@@ -385,7 +431,7 @@ export default function AdminDashboard() {
           </>
         )}
 
-        {/* Statistics tab */}
+        {/* ══ STATISTIQUES ══ */}
         {activeTab === "statistiques" && stats && (
           <div>
             <h3 style={{ marginBottom: 24 }}>Statistiques détaillées</h3>
@@ -447,7 +493,7 @@ export default function AdminDashboard() {
           </div>
         )}
 
-        {/* Users tab */}
+        {/* ══ UTILISATEURS ══ */}
         {activeTab === "utilisateurs" && (
           <div>
             <div className="flex-between" style={{ marginBottom: 24 }}>
@@ -556,6 +602,7 @@ export default function AdminDashboard() {
                 </tbody>
               </table>
             </div>
+
             <div
               style={{
                 display: "flex",
@@ -595,6 +642,300 @@ export default function AdminDashboard() {
                   →
                 </button>
               </div>
+            </div>
+          </div>
+        )}
+
+        {/* ══ FORMATIONS ══ */}
+        {activeTab === "formations" && (
+          <div>
+            <div className="flex-between" style={{ marginBottom: 24 }}>
+              <h3>Gestion des formations</h3>
+              <input
+                className="form-input"
+                style={{ width: 250 }}
+                placeholder="Rechercher une formation..."
+                value={formationSearch}
+                onChange={(e) => {
+                  setFormationSearch(e.target.value);
+                  setFormationPage(1);
+                }}
+              />
+            </div>
+
+            <div className="table-wrapper">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Formation</th>
+                    <th>Formateur</th>
+                    <th>Prix</th>
+                    <th>Inscrits</th>
+                    <th>Statut</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {formations.map((f) => (
+                    <tr key={f._id}>
+                      <td>
+                        <div
+                          style={{
+                            fontWeight: 600,
+                            fontSize: "0.9rem",
+                            color: "var(--text-primary)",
+                          }}
+                        >
+                          {f.titre}
+                        </div>
+                      </td>
+                      <td style={{ fontSize: "0.85rem" }}>
+                        {f.formateur?.nom || "—"}
+                      </td>
+                      <td style={{ fontWeight: 600, color: "var(--primary)" }}>
+                        {f.prix} DT
+                      </td>
+                      <td>
+                        <span
+                          style={{
+                            background: "var(--bg)",
+                            padding: "4px 10px",
+                            borderRadius: 20,
+                            fontSize: "0.82rem",
+                            fontWeight: 600,
+                          }}
+                        >
+                          🎓 {f.inscritsCount} inscrits
+                        </span>
+                      </td>
+                      <td>
+                        <span
+                          className={`badge badge--${f.isPublished ? "teal" : "gray"}`}
+                        >
+                          {f.isPublished ? "Publié" : "Brouillon"}
+                        </span>
+                      </td>
+                      <td>
+                        <div style={{ display: "flex", gap: 8 }}>
+                          <button
+                            className="btn btn-sm btn-outline"
+                            onClick={() => handleViewFormation(f._id)}
+                          >
+                            👁 Voir
+                          </button>
+                          <button
+                            className="btn btn-sm btn-outline"
+                            onClick={() => handleTogglePublish(f)}
+                          >
+                            {f.isPublished ? "Dépublier" : "Publier"}
+                          </button>
+                          <button
+                            className="btn btn-sm btn-danger"
+                            onClick={() => handleDeleteFormation(f._id)}
+                          >
+                            Sup.
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                marginTop: 20,
+                fontSize: "0.85rem",
+                color: "var(--text-muted)",
+              }}
+            >
+              <span>
+                {totalFormations2} formation{totalFormations2 > 1 ? "s" : ""} au
+                total
+              </span>
+              <div style={{ display: "flex", gap: 8 }}>
+                <button
+                  className="btn btn-sm btn-outline"
+                  disabled={formationPage === 1}
+                  onClick={() => setFormationPage((p) => p - 1)}
+                >
+                  ←
+                </button>
+                <span
+                  style={{
+                    padding: "6px 12px",
+                    background: "var(--bg)",
+                    borderRadius: 6,
+                  }}
+                >
+                  {formationPage} / {totalFormationPages}
+                </span>
+                <button
+                  className="btn btn-sm btn-outline"
+                  disabled={formationPage === totalFormationPages}
+                  onClick={() => setFormationPage((p) => p + 1)}
+                >
+                  →
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ══ MODAL DÉTAIL FORMATION ══ */}
+        {selectedFormation && (
+          <div
+            style={{
+              position: "fixed",
+              inset: 0,
+              background: "rgba(0,0,0,0.5)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              zIndex: 1000,
+              padding: 24,
+            }}
+          >
+            <div
+              style={{
+                background: "var(--bg-card)",
+                borderRadius: "var(--radius-lg)",
+                padding: 32,
+                width: "100%",
+                maxWidth: 700,
+                maxHeight: "80vh",
+                overflowY: "auto",
+              }}
+            >
+              <div className="flex-between" style={{ marginBottom: 24 }}>
+                <h3>{selectedFormation.titre}</h3>
+                <button
+                  className="btn btn-sm btn-outline"
+                  onClick={() => setSelectedFormation(null)}
+                >
+                  ✕ Fermer
+                </button>
+              </div>
+
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "1fr 1fr",
+                  gap: 16,
+                  marginBottom: 24,
+                }}
+              >
+                <div
+                  style={{
+                    background: "var(--bg)",
+                    borderRadius: 10,
+                    padding: 16,
+                  }}
+                >
+                  <div
+                    style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}
+                  >
+                    Formateur
+                  </div>
+                  <div style={{ fontWeight: 600 }}>
+                    {selectedFormation.formateur?.nom || "—"}
+                  </div>
+                </div>
+                <div
+                  style={{
+                    background: "var(--bg)",
+                    borderRadius: 10,
+                    padding: 16,
+                  }}
+                >
+                  <div
+                    style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}
+                  >
+                    Prix
+                  </div>
+                  <div style={{ fontWeight: 600 }}>
+                    {selectedFormation.prix} DT
+                  </div>
+                </div>
+                <div
+                  style={{
+                    background: "var(--bg)",
+                    borderRadius: 10,
+                    padding: 16,
+                  }}
+                >
+                  <div
+                    style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}
+                  >
+                    Inscrits
+                  </div>
+                  <div style={{ fontWeight: 600 }}>
+                    🎓 {selectedFormation.inscritsCount}
+                  </div>
+                </div>
+                <div
+                  style={{
+                    background: "var(--bg)",
+                    borderRadius: 10,
+                    padding: 16,
+                  }}
+                >
+                  <div
+                    style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}
+                  >
+                    Statut
+                  </div>
+                  <span
+                    className={`badge badge--${selectedFormation.isPublished ? "teal" : "gray"}`}
+                  >
+                    {selectedFormation.isPublished ? "Publié" : "Brouillon"}
+                  </span>
+                </div>
+              </div>
+
+              <h4 style={{ marginBottom: 16 }}>👥 Liste des inscrits</h4>
+              {!selectedFormation.inscrits?.length ? (
+                <p style={{ color: "var(--text-muted)" }}>
+                  Aucun inscrit pour cette formation.
+                </p>
+              ) : (
+                <div className="table-wrapper">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Étudiant</th>
+                        <th>Email</th>
+                        <th>Paiement</th>
+                        <th>Date inscription</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {selectedFormation.inscrits.map((i, idx) => (
+                        <tr key={idx}>
+                          <td style={{ fontWeight: 600 }}>{i.etudiant?.nom}</td>
+                          <td style={{ fontSize: "0.85rem" }}>
+                            {i.etudiant?.email}
+                          </td>
+                          <td>
+                            <span
+                              className={`badge badge--${i.paiement?.statut === "succeeded" ? "teal" : "gray"}`}
+                            >
+                              {i.paiement?.statut}
+                            </span>
+                          </td>
+                          <td style={{ fontSize: "0.82rem" }}>
+                            {new Date(i.createdAt).toLocaleDateString("fr-FR")}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </div>
           </div>
         )}

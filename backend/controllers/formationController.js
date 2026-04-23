@@ -30,7 +30,7 @@ const getFormation = async (req, res) => {
     if (!formation)
       return res.status(404).json({ message: "Formation non trouvée" });
 
-    const contenus = await Contenu.find({ formation: req.params.id }).sort({
+    const contenus = await Contenu.find({ formation: formation._id }).sort({
       createdAt: 1,
     });
 
